@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+streamlit
+openai
+chromadb
+pypdf
+rank_bm25
+python-dotenv
+requests
+python-multipart
+python-docx
+beautifulsoup4
