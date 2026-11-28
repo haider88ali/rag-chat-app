@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import os
+
 import chromadb
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -8,6 +10,9 @@ from openai import OpenAI
 # means we get ONE database (and find .env) no matter where the
 # command is run from.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Vercel's filesystem is read-only except /tmp (which is ephemeral).
+DATA_DIR = Path("/tmp") if os.getenv("VERCEL") else BASE_DIR
 
 # Load OPENAI_API_KEY from rag-chat-app/.env
 load_dotenv(BASE_DIR / ".env")
@@ -19,7 +24,7 @@ CHUNK_SIZE = 500       # characters per chunk
 CHUNK_OVERLAP = 50     # characters shared between neighbouring chunks
 
 client = OpenAI()
-chroma_client = chromadb.PersistentClient(path=str(BASE_DIR / "chroma_db"))
+chroma_client = chromadb.PersistentClient(path=str(DATA_DIR / "chroma_db"))
 
 
 def get_collection():

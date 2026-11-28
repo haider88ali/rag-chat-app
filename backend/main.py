@@ -4,14 +4,14 @@ from pathlib import Path
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
-from backend.config import BASE_DIR
+from backend.config import DATA_DIR
 from backend.ingest import SUPPORTED_EXTENSIONS, ingest_file, ingest_url
 from backend.rag import answer
 from backend.search import list_sources
 
 app = FastAPI(title="RAG Chat API")
 
-UPLOAD_DIR = BASE_DIR / "data" / "uploads"
+UPLOAD_DIR = DATA_DIR / "data" / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 MAX_UPLOAD_MB = 20
