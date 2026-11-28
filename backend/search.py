@@ -42,8 +42,16 @@ def _get_index():
 # so "ERR_4021" stays ONE token and can be matched exactly.
 # --------------------------------------------------
 
+# Very common words carry no signal for keyword matching
+STOP_WORDS = set(
+    "a an the is are was were be been do does did how what which who whom why "
+    "when where of to in on for with and or as at by from it its this that these "
+    "those can could should would will i you we they about into than then so".split()
+)
+
+
 def tokenize(text):
-    return re.findall(r"\w+", text.lower())
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in STOP_WORDS]
 
 
 # --------------------------------------------------
@@ -57,6 +65,9 @@ def bm25_rank(question, n=10, source=None):
 
     scores = index["bm25"].get_scores(tokenize(question))
     order = sorted(range(len(index["ids"])), key=lambda i: scores[i], reverse=True)
+
+    # A score of 0 means "no query word in this chunk": not a keyword match
+    order = [i for i in order if scores[i] > 0]
 
     # Only keep chunks from the chosen document (if one was chosen)
     if source:
@@ -107,7 +118,7 @@ def list_sources():
     return sorted({m["source"] for m in _get_index()["metadatas"]})
 
 
-def hybrid_retrieve(question, top_k=3, source=None):
+def hybrid_retrieve(question, top_k=5, source=None):
     index = _get_index()
     position = {chunk_id: i for i, chunk_id in enumerate(index["ids"])}
 

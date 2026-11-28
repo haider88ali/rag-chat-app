@@ -90,16 +90,6 @@ def upload_pdf(uploaded_file):
         return None, response.text
 
 
-def ingest_url(url):
-    response = requests.post(f"{API_URL}/ingest-url", json={"url": url}, timeout=120)
-    if response.ok:
-        return response.json(), None
-    try:
-        return None, response.json().get("detail", response.text)
-    except ValueError:
-        return None, response.text
-
-
 def ask_question(question, source):
     response = requests.post(
         f"{API_URL}/ask",
@@ -173,9 +163,40 @@ if st.session_state.get("chat_for") != selected:
 # Chat area
 # --------------------------------------------------
 
+def show_verification(verification):
+    if not verification:
+        return
+
+    failed = [c for c in verification["claims"] if c["supported"] is False]
+    unchecked = [c for c in verification["claims"] if c["supported"] is None]
+
+    if failed:
+        lines = []
+        for c in failed:
+            reason = (
+                f" (not found in the source: {', '.join(c['missing'])})"
+                if c["missing"] else ""
+            )
+            lines.append(f"- {c['sentence']}{reason}")
+        st.warning("⚠️ These claims are NOT supported by the cited source:\n\n" + "\n".join(lines))
+    elif verification["all_supported"]:
+        st.caption("✅ Every cited claim was checked against its source.")
+
+    if unchecked:
+        st.caption("ℹ️ Some claims could not be verified.")
+    if verification["uncited"]:
+        st.caption(f"ℹ️ {len(verification['uncited'])} statement(s) in this answer have no citation.")
+
+
 def show_sources(sources):
-    with st.expander(f"📎 Sources ({len(sources)})"):
-        for i, s in enumerate(sources, start=1):
+    # Show only the chunks the answer really cited (all, if none were)
+    cited = [s for s in sources if s.get("cited")]
+    shown = cited or sources
+    label = "Cited sources" if cited else "Sources"
+
+    with st.expander(f"📎 {label} ({len(shown)})"):
+        for position, s in enumerate(shown, start=1):
+            i = s.get("id", position)
             text = s["text"]
             snippet = html.escape(text[:300] + ("…" if len(text) > 300 else ""))
             st.markdown(
@@ -191,6 +212,7 @@ AVATARS = {"user": "🧑", "assistant": "✨"}
 for message in st.session_state["messages"]:
     with st.chat_message(message["role"], avatar=AVATARS[message["role"]]):
         st.markdown(message["content"])
+        show_verification(message.get("verification"))
         if message.get("sources"):
             show_sources(message["sources"])
 
@@ -221,6 +243,7 @@ if selected and (prompt := st.chat_input(f"Ask something about {selected}")):
                 result = {"answer": f"Something went wrong: {error}", "sources": []}
 
         st.markdown(result["answer"])
+        show_verification(result.get("verification"))
         if result["sources"]:
             show_sources(result["sources"])
 
@@ -228,4 +251,5 @@ if selected and (prompt := st.chat_input(f"Ask something about {selected}")):
         "role": "assistant",
         "content": result["answer"],
         "sources": result["sources"],
+        "verification": result.get("verification"),
     })

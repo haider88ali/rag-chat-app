@@ -5,7 +5,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from backend.config import DATA_DIR
-from backend.ingest import SUPPORTED_EXTENSIONS, ingest_file, ingest_url
+from backend.ingest import ingest_pdf
 from backend.rag import answer
 from backend.search import list_sources
 
@@ -25,11 +25,7 @@ MAX_UPLOAD_MB = 20
 class AskRequest(BaseModel):
     question: str
     source: str | None = None    # restrict the search to ONE document
-    top_k: int = Field(default=3, ge=1, le=20)
-
-
-class UrlRequest(BaseModel):
-    url: str
+    top_k: int = Field(default=5, ge=1, le=20)
 
 
 # --------------------------------------------------
@@ -62,11 +58,8 @@ def upload(file: UploadFile = File(...)):
     # Path(...).name drops any folders, so "../../x.pdf" can't escape
     filename = Path(file.filename or "").name
 
-    if not filename.lower().endswith(SUPPORTED_EXTENSIONS):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported file type. Use one of: {', '.join(SUPPORTED_EXTENSIONS)}",
-        )
+    if not filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
     destination = UPLOAD_DIR / filename
     with destination.open("wb") as out:
@@ -77,39 +70,18 @@ def upload(file: UploadFile = File(...)):
         raise HTTPException(status_code=413, detail=f"File is larger than {MAX_UPLOAD_MB} MB.")
 
     try:
-        chunks = ingest_file(str(destination), source_name=filename)
+        chunks = ingest_pdf(str(destination), source_name=filename)
     except Exception as error:
         destination.unlink(missing_ok=True)
-        raise HTTPException(status_code=400, detail=f"Could not read this file: {error}")
+        raise HTTPException(status_code=400, detail=f"Could not read this PDF: {error}")
 
     if chunks == 0:
         raise HTTPException(
             status_code=422,
-            detail="No text found in this file. A PDF may be a scanned image.",
+            detail="No text found in this PDF. It may be a scanned image.",
         )
 
     return {"filename": filename, "chunks": chunks}
-
-
-# --------------------------------------------------
-# POST /ingest-url: fetch a web page and store its text
-# --------------------------------------------------
-
-@app.post("/ingest-url")
-def ingest_from_url(request: UrlRequest):
-    url = request.url.strip()
-
-    try:
-        chunks = ingest_url(url)
-    except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error))
-    except Exception as error:
-        raise HTTPException(status_code=400, detail=f"Could not fetch this URL: {error}")
-
-    if chunks == 0:
-        raise HTTPException(status_code=422, detail="No readable text found at this URL.")
-
-    return {"filename": url, "chunks": chunks}
 
 
 # --------------------------------------------------
